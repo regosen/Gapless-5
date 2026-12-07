@@ -7,10 +7,11 @@ const xhrMockClass = () => ({
 XMLHttpRequest = jest.fn().mockImplementation(xhrMockClass);
 
 const audioMockClass = () => ({
-  addEventListener: jest.fn(),
-  load: jest.fn(),
-  pause: jest.fn(),
-  play: jest.fn(() => Promise.resolve(jest.fn())),
+  addEventListener    : jest.fn(),
+  removeEventListener : jest.fn(),
+  load                : jest.fn(),
+  pause               : jest.fn(),
+  play                : jest.fn(() => Promise.resolve(jest.fn())),
 });
 Audio = jest.fn().mockImplementation(audioMockClass);
 
@@ -350,5 +351,31 @@ describe('Gapless-5 object with load limit', () => {
     expect(loadedTracks.size).toBe(2);
     player.removeAllTracks();
     expect(loadedTracks.size).toBe(0);
+  });
+});
+
+describe('Gapless-5 object with HTML5 audio', () => {
+  it('regression: unloaded track detaches its HTML5 audio listeners', () => {
+    const testPlayer = new Gapless5({
+      logLevel: LogLevel.None,
+      useWebAudio: false,
+      useHTML5Audio: true,
+    });
+    testPlayer.addTrack('track1.mp3');
+
+    const audioInstance = Audio.mock.results[Audio.mock.results.length - 1].value;
+    const handler = (eventName) => {
+      const call = audioInstance.addEventListener.mock.calls
+        .find((args) => args[0] === eventName);
+      return call ? call[1] : null;
+    };
+
+    testPlayer.removeAllTracks();
+    // a stale 'loadedmetadata' event dispatched after unload() nulled the audio
+    // element dereferenced audio.duration and crashed the player
+    expect(() => handler('loadedmetadata')()).not.toThrow();
+    expect(audioInstance.removeEventListener).toHaveBeenCalledWith('loadedmetadata', handler('loadedmetadata'), false);
+    expect(audioInstance.removeEventListener).toHaveBeenCalledWith('canplaythrough', handler('canplaythrough'), false);
+    expect(audioInstance.removeEventListener).toHaveBeenCalledWith('error', handler('error'), false);
   });
 });
