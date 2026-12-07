@@ -125,6 +125,13 @@ function Gapless5Source(parentPlayer, parentLog, inAudioPath) {
     if (request) {
       request.abort();
     }
+    if (audio) {
+      // detach HTML5 audio listeners before dropping references, so a stale
+      // event dispatch cannot dereference the nulled audio element
+      audio.removeEventListener('loadedmetadata', onLoadedHTML5Metadata, false);
+      audio.removeEventListener('canplaythrough', onLoadedHTML5Audio, false);
+      audio.removeEventListener('error', onError, false);
+    }
     audio = null;
     source = null;
     buffer = null;
@@ -196,6 +203,10 @@ function Gapless5Source(parentPlayer, parentLog, inAudioPath) {
   };
 
   const onLoadedHTML5Metadata = () => {
+    if (audio === null) {
+      // stale 'loadedmetadata' can be dispatched after unload() nulled the audio element
+      return;
+    }
     endpos = audio.duration * 1000;
   };
 
